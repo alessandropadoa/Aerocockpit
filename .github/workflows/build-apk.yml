@@ -1,9 +1,10 @@
 name: Build AeroCockpit APK
 
-on:
+"on":
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,36 +39,35 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Verify and extract AeroCockpit 2.0.0 source
+      - name: Verify and extract AeroCockpit 2.0.1 source
         shell: bash
         run: |
           echo "Repository root:"
           pwd
           ls -la
-          test -f AeroCockpit-v2.0.0.zip
-          unzip -tq AeroCockpit-v2.0.0.zip
-          unzip -q AeroCockpit-v2.0.0.zip
-          test -f AeroCockpit-2.0.0/app/build.gradle.kts
-          grep -q 'versionName = "2.0.0"' AeroCockpit-2.0.0/app/build.gradle.kts
-          if grep -R -n 'setAction' AeroCockpit-2.0.0/app/src/main/java; then
+          test -f AeroCockpit-v2.0.1.zip
+          unzip -tq AeroCockpit-v2.0.1.zip
+          unzip -q AeroCockpit-v2.0.1.zip
+          test -f AeroCockpit-2.0.1/app/build.gradle.kts
+          grep -q 'versionName = "2.0.1"' AeroCockpit-2.0.1/app/build.gradle.kts
+          if grep -R -n 'setAction' AeroCockpit-2.0.1/app/src/main/java; then
             echo "Unexpected setAction reference found"
             exit 1
           fi
 
       - name: Build debug APK
-        working-directory: AeroCockpit-2.0.0
+        working-directory: AeroCockpit-2.0.1
         run: gradle assembleDebug
 
       - name: Verify APK signature
-        working-directory: AeroCockpit-2.0.0
+        working-directory: AeroCockpit-2.0.1
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AeroCockpit-2.0.0-debug-APK
-          path: AeroCockpit-2.0.0/app/build/outputs/apk/debug/app-debug.apk
+          name: AeroCockpit-2.0.1-debug-APK
+          path: AeroCockpit-2.0.1/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-

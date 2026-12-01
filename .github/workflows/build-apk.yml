@@ -2,6 +2,9 @@ name: Build AeroCockpit APK
 
 "on":
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -12,51 +15,46 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Install Android SDK packages
+      - name: Accept Android SDK licenses and install packages
         shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-
-      - name: Verify and extract source ZIP
+      - name: Verify and extract AeroCockpit 2.0.4 source
         shell: bash
         run: |
-          test -f AeroCockpit-v2.0.3.zip
-          unzip -tq AeroCockpit-v2.0.3.zip
-          unzip -q AeroCockpit-v2.0.3.zip
-          test -f AeroCockpit-2.0.3/app/build.gradle.kts
-          grep -q 'versionName = "2.0.3"' AeroCockpit-2.0.3/app/build.gradle.kts
-          test -f AeroCockpit-2.0.3/app/src/main/assets/afm_digitized_curves.json
-          python3 -m json.tool AeroCockpit-2.0.3/app/src/main/assets/afm_digitized_curves.json >/dev/null
-
+          test -f AeroCockpit-v2.0.4.zip
+          unzip -tq AeroCockpit-v2.0.4.zip
+          unzip -q AeroCockpit-v2.0.4.zip
+          test -f AeroCockpit-2.0.4/app/build.gradle.kts
+          grep -q 'versionName = "2.0.4"' AeroCockpit-2.0.4/app/build.gradle.kts
+          test -f AeroCockpit-2.0.4/app/src/main/assets/afm_digitized_curves.json
+          python3 -m json.tool AeroCockpit-2.0.4/app/src/main/assets/afm_digitized_curves.json >/dev/null
+          if grep -R -n 'setAction' AeroCockpit-2.0.4/app/src/main/java; then
+            echo "Unexpected setAction reference found"; exit 1
+          fi
       - name: Build debug APK
-        working-directory: AeroCockpit-2.0.3
+        working-directory: AeroCockpit-2.0.4
         run: gradle assembleDebug
-
       - name: Verify APK signature
-        working-directory: AeroCockpit-2.0.3
-        shell: bash
+        working-directory: AeroCockpit-2.0.4
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AeroCockpit-2.0.3-debug-APK
-          path: AeroCockpit-2.0.3/app/build/outputs/apk/debug/app-debug.apk
+          name: AeroCockpit-2.0.4-debug-APK
+          path: AeroCockpit-2.0.4/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

@@ -132,11 +132,11 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(14), dp(16), dp(8)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(34), dp(16), dp(8)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(2), 0, dp(4))
+            setPadding(0, dp(12), 0, dp(4))
         }
         val brandLogo = ImageView(this).apply {
             setImageResource(R.drawable.aerophone_logo)
@@ -174,19 +174,19 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
                     setImageResource(resources.getIdentifier("tile_${iconNames[index]}", "drawable", packageName))
                     contentDescription = title
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(dp(46), dp(46)))
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 addView(TextView(this@MainActivity).apply {
                     text = title
                     textSize = 10f
                     gravity = Gravity.CENTER
                     setTextColor(white)
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    setPadding(0, dp(4), 0, 0)
+                    setPadding(0, dp(2), 0, 0)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(88)
+                height = dp(72)
                 columnSpec = GridLayout.spec(index % 2, 1f)
                 rowSpec = GridLayout.spec(index / 2)
                 setMargins(dp(3), dp(3), dp(3), dp(3))

@@ -11,8 +11,8 @@ android {
         applicationId = "com.local.aerocockpit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "2.8.0"
+        versionCode = 39
+        versionName = "2.8.2"
     }
 
     compileOptions {
@@ -27,7 +27,7 @@ android {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "aerophone"
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                keyPassword = System.getenv("SIGNING_STORE_PASSWORD")
             }
         }
     }

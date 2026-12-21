@@ -132,7 +132,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(28), dp(16), dp(18)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(14), dp(16), dp(8)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -144,7 +144,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
         }
-        header.addView(brandLogo, LinearLayout.LayoutParams(-1, dp(104)))
+        header.addView(brandLogo, LinearLayout.LayoutParams(-1, dp(78)))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
         root.addView(header)
 
@@ -152,7 +152,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             columnCount = 2
             rowCount = 5
             useDefaultMargins = false
-            setPadding(0, dp(18), 0, dp(8))
+            setPadding(0, dp(5), 0, dp(3))
         }
         sectionTitles.forEachIndexed { index, title ->
             val tile = LinearLayout(this).apply {
@@ -167,36 +167,36 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
                 }
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setPadding(dp(6), dp(5), dp(6), dp(5))
                 setOnClickListener { openSection(index) }
                 val iconNames = listOf("cockpit", "converter", "climb", "crosswind", "clock", "calculator", "tutor", "countries", "reference", "airports")
                 addView(ImageView(this@MainActivity).apply {
                     setImageResource(resources.getIdentifier("tile_${iconNames[index]}", "drawable", packageName))
                     contentDescription = title
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(dp(62), dp(62)))
+                }, LinearLayout.LayoutParams(dp(46), dp(46)))
                 addView(TextView(this@MainActivity).apply {
                     text = title
-                    textSize = 11f
+                    textSize = 10f
                     gravity = Gravity.CENTER
                     setTextColor(white)
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    setPadding(0, dp(7), 0, 0)
+                    setPadding(0, dp(4), 0, 0)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(124)
+                height = dp(88)
                 columnSpec = GridLayout.spec(index % 2, 1f)
                 rowSpec = GridLayout.spec(index / 2)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             menuPanel.addView(tile, params)
         }
         homeScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp(8), 0, dp(12))
+            setPadding(0, dp(2), 0, dp(4))
             addView(menuPanel)
         }
         root.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -208,7 +208,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             visibility = View.GONE
         }
         root.addView(sectionScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(10), 0, dp(8)) })
+        root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(5), 0, dp(3)) })
         // Reserved adaptive banner area: keeps future AdMob ads away from controls and text.
         root.addView(View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)

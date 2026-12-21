@@ -68,6 +68,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private var tracking = false
     private val history = mutableListOf<String>()
     private val prefs by lazy { getSharedPreferences("aero_local", Context.MODE_PRIVATE) }
+    private val airportDb by lazy { AirportDatabase(this) }
     private val readouts = mutableMapOf<String, TextView>()
     private lateinit var coordsReadout: TextView
     private lateinit var compassReadout: TextView
@@ -94,6 +95,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         when (selectedTab) {
             0 -> showCockpit(); 1 -> showConverter(); 2 -> showClimb(); 3 -> showCrosswind()
             4 -> showClock(); 5 -> showScientificCalculator(); 6 -> showTutor(); 7 -> showCountries()
+            8 -> showPilotReference(); 9 -> showAirportDatabase()
             else -> showPilotReference()
         }
         updateTabStyles()
@@ -108,7 +110,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, dp(12)) }
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val navInner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("COCKPIT", "CONVERTER", "CLIMB", "CROSSWIND", "CLOCK", "CALCULATOR", "TUTOR", "COUNTRIES", "PILOT").forEachIndexed { i, title ->
+        listOf("COCKPIT", "CONVERTER", "CLIMB", "CROSSWIND", "CLOCK", "CALCULATOR", "TUTOR", "COUNTRIES", "PILOT", "AIRPORTS").forEachIndexed { i, title ->
             val tab = Button(this).apply {
                 text = title; textSize = 11f; isAllCaps = false
                 setTextColor(white)
@@ -411,6 +413,88 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         })
         render("")
         content.addView(label("Popolazione e superficie sono valori di riferimento e possono riferirsi ad anni o definizioni statistiche differenti. Per territori senza dati autonomi, il campo resta non disponibile.",10f,muted,false).apply { setPadding(0,dp(12),0,dp(16)) })
+    }
+
+    private fun showAirportDatabase() {
+        reset("AIRPORT DATABASE")
+        content.addView(label("DATABASE MONDIALE · AEROPORTI · AVIOSUPERFICI · PISTE MINORI", 11f, muted, true))
+        content.addView(label("Ricerca offline dopo il primo download. Include anche strutture minori e record chiusi, quando presenti nella fonte.", 11f, muted, false).apply { setPadding(0, dp(5), 0, dp(8)) })
+        val status = label("Database: ${airportDb.airportCount()} aeroporti · ${airportDb.runwayCount()} piste\nAggiornamento: ${airportDb.lastUpdated(this)}", 11f, green, false)
+        status.setPadding(dp(10), dp(10), dp(10), dp(10)); status.setBackgroundColor(panel)
+        content.addView(status)
+        val update = Button(this).apply { text = "SCARICA / AGGIORNA DATABASE"; isAllCaps = false }
+        content.addView(update, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        val search = EditText(this).apply {
+            hint = "ICAO, IATA, nome aeroporto, località…"
+            setHintTextColor(muted); setTextColor(white); textSize = 14f; setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(panel)
+        }
+        content.addView(search, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4); bottomMargin = dp(8) })
+        val count = label("", 11f, muted, false); content.addView(count)
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(results)
+        fun render(query: String) {
+            results.removeAllViews()
+            val list = airportDb.search(query, 100)
+            count.text = if (query.isBlank()) "Primi ${list.size} risultati · digita per cercare" else "${list.size} risultati (massimo 100)"
+            list.forEach { airport ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(panel); isClickable = true; isFocusable = true }
+                row.addView(label("${airport.ident}  ${airport.iata.takeIf { it.isNotBlank() }?.let { "· $it" } ?: ""}", 15f, blue, true))
+                row.addView(label(airport.name, 14f, white, true).apply { setPadding(0, dp(3), 0, 0) })
+                val place = listOf(airport.municipality, airport.country).filter { it.isNotBlank() }.joinToString(" · ")
+                val elev = airport.elevation?.let { "${it.toInt()} ft" } ?: "quota n/d"
+                row.addView(label("${airport.type.replace('_',' ')} · $place · $elev", 11f, muted, false).apply { setPadding(0, dp(3), 0, 0) })
+                row.setOnClickListener { showAirportDetails(airport) }
+                results.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            }
+            if (list.isEmpty()) results.addView(label(if (airportDb.airportCount() == 0) "Database non ancora scaricato. Premi SCARICA / AGGIORNA DATABASE." else "Nessun aeroporto trovato.", 12f, muted, false).apply { setPadding(0, dp(12), 0, dp(12)) })
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render(s?.toString() ?: "") }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        update.setOnClickListener {
+            update.isEnabled = false
+            status.text = "Connessione e aggiornamento in corso…"
+            Thread {
+                try {
+                    airportDb.refresh { message -> runOnUiThread { status.text = message } }
+                    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.US).format(Date())
+                    getSharedPreferences("airport_db", Context.MODE_PRIVATE).edit().putString("updated", stamp).apply()
+                    runOnUiThread {
+                        status.text = "Database aggiornato\n${airportDb.airportCount()} aeroporti · ${airportDb.runwayCount()} piste\n$stamp"
+                        update.isEnabled = true; render(search.text.toString())
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { status.text = "Aggiornamento non riuscito: ${e.message ?: "errore di rete"}. I dati già scaricati restano disponibili."; update.isEnabled = true }
+                }
+            }.start()
+        }
+        render("")
+        content.addView(label("Orientamento: la fonte fornisce l'orientamento VERO (°T) quando disponibile. L'orientamento MAGNETICO è indicato come non disponibile se non fornito: non viene inventato né stimato. Le designazioni pista (es. 09/27) sono riportate come pubblicate dalla fonte.\n\nFonte: OurAirports · dati pubblici aggiornati periodicamente. Dati comunitari non certificati e non garantiti: NON usare per navigazione, pianificazione operativa o decisioni di sicurezza. Verificare sempre AIP, carte e NOTAM ufficiali.", 10f, muted, false).apply { setPadding(0, dp(14), 0, dp(18)) })
+    }
+
+    private fun showAirportDetails(airport: AirportDatabase.Airport) {
+        val runways = airportDb.runways(airport.ident)
+        val elev = airport.elevation?.let { "%.0f ft / %.0f m".format(Locale.US, it, it * 0.3048) } ?: "Non disponibile"
+        val lines = StringBuilder()
+        lines.append("${airport.name}\n")
+        lines.append("ICAO / ident: ${airport.ident}\nIATA: ${airport.iata.ifBlank { "Non assegnato" }}\n")
+        lines.append("Tipo: ${airport.type}\nPaese: ${airport.country}\nLocalità: ${airport.municipality}\nQuota aeroporto: $elev\n")
+        lines.append("Coordinate: ${airport.latitude?.let { "%.5f".format(Locale.US,it) } ?: "n/d"}, ${airport.longitude?.let { "%.5f".format(Locale.US,it) } ?: "n/d"}\n")
+        lines.append("Servizio di linea: ${airport.scheduled.ifBlank { "n/d" }} · Chiuso: ${airport.closed.ifBlank { "n/d" }}\n\nPISTE / SUPERFICI\n")
+        if (runways.isEmpty()) lines.append("Nessuna pista registrata nella fonte.\n")
+        runways.forEachIndexed { index, r ->
+            val len = r.length?.let { "%.0f ft / %.0f m".format(Locale.US,it,it*0.3048) } ?: "lunghezza n/d"
+            val wid = r.width?.let { "%.0f ft / %.0f m".format(Locale.US,it,it*0.3048) } ?: "larghezza n/d"
+            lines.append("${index+1}. ${r.lowEnd.ifBlank { "—" }} / ${r.highEnd.ifBlank { "—" }} · $len · $wid\n")
+            lines.append("   Superficie: ${r.surface.ifBlank { "n/d" }} · Illuminata: ${r.lighted.ifBlank { "n/d" }} · Chiusa: ${r.closed.ifBlank { "n/d" }}\n")
+            val low = r.lowTrue?.let { "%.1f°T".format(Locale.US,it) } ?: "n/d"
+            val high = r.highTrue?.let { "%.1f°T".format(Locale.US,it) } ?: "n/d"
+            lines.append("   Orientamento vero: $low / $high · Magnetico: non disponibile nella fonte\n")
+        }
+        android.app.AlertDialog.Builder(this).setTitle(airport.ident).setMessage(lines.toString()).setPositiveButton("CHIUDI", null).show()
     }
 
     private fun showCockpit() {

@@ -67,3 +67,11 @@ Android flight-support application for the Piaggio P.180 Avanti II PT6A-66B.
 ## Tutor GPS – ripresa dopo perdita del segnale
 
 Il Tutor conserva l'ultimo fix GPS valido. Quando il segnale torna, collega l'ultimo fix alla prima nuova posizione se l'intervallo è entro 5 minuti e la velocità implicita è plausibile; ignora fix duplicati o fuori ordine. Per interruzioni più lunghe, riparte dal nuovo fix senza aggiungere una distanza stimata non attendibile. La media è ricalcolata sulla distanza valida e sul tempo complessivo del contatore.
+
+## Airport Database (v2.2.0)
+
+A new AIRPORTS tab provides worldwide airport and runway lookup, including small airfields and heliports represented in the OurAirports dataset. On first use, select **SCARICA / AGGIORNA DATABASE** while connected to the internet. Records are imported into a local SQLite database and can then be searched offline. Refresh is manual.
+
+The dataset includes airport identifiers (ICAO where assigned), IATA codes where assigned, location, coordinates, field elevation, runway designators, dimensions, surface, lighting/closed status, and true runway headings where available. OurAirports does not supply magnetic runway headings in these files; the app marks them unavailable rather than deriving or inventing them.
+
+Source and terms: https://ourairports.com/data/ (public domain; no guarantee of accuracy or fitness for use). This database is for reference only, not for navigation or operational decisions. Always use current official AIP, charts and NOTAM.

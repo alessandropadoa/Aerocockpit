@@ -1,0 +1,13 @@
+AeroPhone Cockpit 2.2.0 - Airport Database
+
+Dataset: OurAirports open-data downloads
+Source: https://ourairports.com/data/
+CSV endpoints:
+- https://davidmegginson.github.io/ourairports-data/airports.csv
+- https://davidmegginson.github.io/ourairports-data/runways.csv
+
+The app downloads the current CSV datasets on user request and imports them into a local SQLite database. Once imported, airport and runway records are searchable offline. Refresh is manual and requires an internet connection.
+
+OurAirports releases its data into the public domain but provides no guarantee of accuracy or fitness for use. Its runway dataset provides true headings (le_heading_degT / he_heading_degT) when available; it does not provide magnetic runway headings. The app therefore never fabricates magnetic headings and marks them unavailable.
+
+NOT FOR NAVIGATION. NOT AN AIP. Always verify aeronautical information using current official AIP, charts, NOTAM and applicable operational documentation.

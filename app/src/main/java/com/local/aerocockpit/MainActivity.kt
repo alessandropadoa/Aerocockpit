@@ -89,6 +89,15 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         if (isHome) showHomeMenu() else showSelectedTab()
     }
 
+    @Deprecated("Deprecated in Android API 33; retained for compatibility")
+    override fun onBackPressed() {
+        if (!isHome) {
+            showHomeMenu()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("selectedTab", selectedTab)
         outState.putBoolean("isHome", isHome)
@@ -96,7 +105,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private val sectionTitles = listOf("COCKPIT", "CONVERTER", "CLIMB", "CROSSWIND", "CLOCK", "CALCULATOR", "TUTOR", "COUNTRIES", "PILOT REFERENCE", "AIRPORTS")
-    private val sectionIcons = listOf("✈", "⇄", "↗", "〽", "◷", "∑", "◎", "🌐", "▤", "▦")
+    private val sectionIcons = listOf("🛩️", "🔄", "📈", "🌬️", "⏱️", "🧮", "📡", "🌍", "📘", "🛫")
 
     private fun showHomeMenu() {
         isHome = true
@@ -145,7 +154,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
                 setOnClickListener { openSection(index) }
                 addView(TextView(this@MainActivity).apply {
                     text = sectionIcons[index]
-                    textSize = 30f
+                    textSize = 34f
                     gravity = Gravity.CENTER
                     setTextColor(blue)
                 }, LinearLayout.LayoutParams(-1, dp(42)))
@@ -468,7 +477,10 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         reset("AIRPORT DATABASE")
         content.addView(label("DATABASE MONDIALE · AEROPORTI · AVIOSUPERFICI · PISTE MINORI", 11f, muted, true))
         content.addView(label("Ricerca offline dopo il primo download. Include anche strutture minori e record chiusi, quando presenti nella fonte.", 11f, muted, false).apply { setPadding(0, dp(5), 0, dp(8)) })
-        val status = label("Database: ${airportDb.airportCount()} aeroporti · ${airportDb.runwayCount()} piste\nAggiornamento: ${airportDb.lastUpdated(this)}", 11f, green, false)
+        val initialAirports = airportDb.airportCount()
+        val initialRunways = airportDb.runwayCount()
+        val initialStamp = if (initialAirports == 0) "Non ancora scaricato" else airportDb.lastUpdated(this)
+        val status = label("Database: $initialAirports aeroporti · $initialRunways piste\nAggiornamento: $initialStamp", 11f, green, false)
         status.setPadding(dp(10), dp(10), dp(10), dp(10)); status.setBackgroundColor(panel)
         content.addView(status)
         val update = Button(this).apply { text = "SCARICA / AGGIORNA DATABASE"; isAllCaps = false }

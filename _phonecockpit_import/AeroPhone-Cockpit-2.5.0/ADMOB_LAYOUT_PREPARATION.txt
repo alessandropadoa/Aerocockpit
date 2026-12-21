@@ -1,0 +1,8 @@
+AeroPhone Cockpit 2.5.0 – preparazione layout AdMob
+
+- Insets Android applicati al layout principale: i contenuti rispettano status bar e navigation bar.
+- Margini interni aggiunti sopra e sotto.
+- Slot inferiore riservato da 60 dp per un futuro banner AdMob.
+- Lo slot è parte del layout verticale: contenuti e controlli vengono ridimensionati nello spazio disponibile e non vengono coperti dal banner.
+- SDK AdMob, App ID, Ad Unit ID e richiesta di annunci NON sono ancora integrati. Questa versione prepara solo lo spazio UI.
+- Per banner adaptive ancorati, in fase di integrazione si dovrà misurare la dimensione effettiva dell'annuncio e aggiornare l'altezza dello slot (non sovrapporre l'annuncio con overlay).

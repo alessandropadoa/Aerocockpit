@@ -46,6 +46,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private lateinit var menuPanel: GridLayout
+    private lateinit var homeScroll: ScrollView
     private lateinit var sectionScroll: ScrollView
     private var selectedTab = 0
     private var isHome = true
@@ -109,14 +110,14 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
 
     private fun showHomeMenu() {
         isHome = true
-        menuPanel.visibility = View.VISIBLE
+        homeScroll.visibility = View.VISIBLE
         sectionScroll.visibility = View.GONE
     }
 
     private fun openSection(index: Int) {
         selectedTab = index
         isHome = false
-        menuPanel.visibility = View.GONE
+        homeScroll.visibility = View.GONE
         sectionScroll.visibility = View.VISIBLE
         showSelectedTab()
     }
@@ -131,7 +132,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(18), dp(16), dp(8)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(28), dp(16), dp(18)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(label("AEROPHONE COCKPIT", 25f, white, true))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
@@ -176,7 +177,13 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             }
             menuPanel.addView(tile, params)
         }
-        root.addView(menuPanel, LinearLayout.LayoutParams(-1, 0, 1f))
+        homeScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, dp(8), 0, dp(12))
+            addView(menuPanel)
+        }
+        root.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sectionScroll = ScrollView(this).apply {
@@ -185,7 +192,12 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             visibility = View.GONE
         }
         root.addView(sectionScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(8), 0, dp(3)) })
+        root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(10), 0, dp(8)) })
+        // Reserved adaptive banner area: keeps future AdMob ads away from controls and text.
+        root.addView(View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Spazio riservato per banner pubblicitario"
+        }, LinearLayout.LayoutParams(-1, dp(60)))
         setContentView(root)
     }
 

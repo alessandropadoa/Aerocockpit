@@ -1,4 +1,4 @@
-# AeroPhone Cockpit 2.1.0
+# AeroPhone Cockpit 2.3.0
 
 Android flight-support application for the Piaggio P.180 Avanti II PT6A-66B.
 
@@ -75,3 +75,16 @@ A new AIRPORTS tab provides worldwide airport and runway lookup, including small
 The dataset includes airport identifiers (ICAO where assigned), IATA codes where assigned, location, coordinates, field elevation, runway designators, dimensions, surface, lighting/closed status, and true runway headings where available. OurAirports does not supply magnetic runway headings in these files; the app marks them unavailable rather than deriving or inventing them.
 
 Source and terms: https://ourairports.com/data/ (public domain; no guarantee of accuracy or fitness for use). This database is for reference only, not for navigation or operational decisions. Always use current official AIP, charts and NOTAM.
+
+
+## Versione 2.3.0 – Navigazione
+
+- La schermata iniziale presenta tutte le sezioni in una griglia di riquadri con icone, senza barra di schede orizzontale.
+- Ogni sezione include il comando **⌂ HOME** sotto il titolo per tornare direttamente al menu iniziale.
+- La schermata iniziale viene ripristinata anche al primo avvio; la sezione aperta viene mantenuta durante la rotazione/ricreazione dell'attività.
+
+
+## Versione corrente
+
+- Version code: 32.
+- Version name: 2.3.0.

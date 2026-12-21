@@ -45,8 +45,10 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private val muted = Color.rgb(158, 177, 196)
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
-    private val navButtons = mutableListOf<Button>()
+    private lateinit var menuPanel: GridLayout
+    private lateinit var sectionScroll: ScrollView
     private var selectedTab = 0
+    private var isHome = true
     private val uiHandler = Handler(Looper.getMainLooper())
     private var stopwatchRunning = false
     private var stopwatchStart = 0L
@@ -82,13 +84,32 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         altitudeUnit = prefs.getString("cockpit_altitude_unit", "ft") ?: "ft"
         speedUnit = prefs.getString("cockpit_speed_unit", "kt") ?: "kt"
         selectedTab = savedInstanceState?.getInt("selectedTab", 0) ?: 0
+        isHome = savedInstanceState?.getBoolean("isHome", true) ?: true
         buildShell()
-        showSelectedTab()
+        if (isHome) showHomeMenu() else showSelectedTab()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("selectedTab", selectedTab)
+        outState.putBoolean("isHome", isHome)
         super.onSaveInstanceState(outState)
+    }
+
+    private val sectionTitles = listOf("COCKPIT", "CONVERTER", "CLIMB", "CROSSWIND", "CLOCK", "CALCULATOR", "TUTOR", "COUNTRIES", "PILOT REFERENCE", "AIRPORTS")
+    private val sectionIcons = listOf("✈", "⇄", "↗", "〽", "◷", "∑", "◎", "🌐", "▤", "▦")
+
+    private fun showHomeMenu() {
+        isHome = true
+        menuPanel.visibility = View.VISIBLE
+        sectionScroll.visibility = View.GONE
+    }
+
+    private fun openSection(index: Int) {
+        selectedTab = index
+        isHome = false
+        menuPanel.visibility = View.GONE
+        sectionScroll.visibility = View.VISIBLE
+        showSelectedTab()
     }
 
     private fun showSelectedTab() {
@@ -98,7 +119,6 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             8 -> showPilotReference(); 9 -> showAirportDatabase()
             else -> showPilotReference()
         }
-        updateTabStyles()
     }
 
     private fun buildShell() {
@@ -107,46 +127,75 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         header.addView(label("AEROPHONE COCKPIT", 25f, white, true))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
         root.addView(header)
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, dp(12)) }
-        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val navInner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("COCKPIT", "CONVERTER", "CLIMB", "CROSSWIND", "CLOCK", "CALCULATOR", "TUTOR", "COUNTRIES", "PILOT", "AIRPORTS").forEachIndexed { i, title ->
-            val tab = Button(this).apply {
-                text = title; textSize = 11f; isAllCaps = false
-                setTextColor(white)
-                setOnClickListener {
-                    selectedTab = i
-                    updateTabStyles()
-                    showSelectedTab()
-                }
-            }
-            navButtons.add(tab)
-            navInner.addView(tab, LinearLayout.LayoutParams(dp(112), dp(44)).apply { marginEnd = dp(5) })
+
+        menuPanel = GridLayout(this).apply {
+            columnCount = 2
+            rowCount = 5
+            useDefaultMargins = false
+            setPadding(0, dp(18), 0, dp(8))
         }
-        navScroll.addView(navInner)
-        updateTabStyles()
-        root.addView(navScroll)
+        sectionTitles.forEachIndexed { index, title ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundColor(panel)
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+                setOnClickListener { openSection(index) }
+                addView(TextView(this@MainActivity).apply {
+                    text = sectionIcons[index]
+                    textSize = 30f
+                    gravity = Gravity.CENTER
+                    setTextColor(blue)
+                }, LinearLayout.LayoutParams(-1, dp(42)))
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    setTextColor(white)
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(0, dp(7), 0, 0)
+                }, LinearLayout.LayoutParams(-1, -2))
+            }
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(104)
+                columnSpec = GridLayout.spec(index % 2, 1f)
+                rowSpec = GridLayout.spec(index / 2)
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+            menuPanel.addView(tile, params)
+        }
+        root.addView(menuPanel, LinearLayout.LayoutParams(-1, 0, 1f))
+
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { isFillViewport = false; addView(content) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        sectionScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(content)
+            visibility = View.GONE
+        }
+        root.addView(sectionScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(8), 0, dp(3)) })
         setContentView(root)
-    }
-
-
-    private fun updateTabStyles() {
-        navButtons.forEachIndexed { index, button ->
-            button.setBackgroundColor(if (index == selectedTab) Color.rgb(20, 115, 158) else panel)
-            button.setTextColor(if (index == selectedTab) Color.WHITE else muted)
-            button.alpha = if (index == selectedTab) 1f else 0.82f
-        }
     }
 
     private fun reset(title: String) {
         content.removeAllViews()
         readouts.clear()
         unitReadouts.clear()
-        content.addView(label(title, 19f, white, true).apply { setPadding(0, dp(4), 0, dp(12)) })
+        content.addView(label(title, 19f, white, true).apply { setPadding(0, dp(4), 0, dp(5)) })
+        val homeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val homeButton = Button(this).apply {
+            text = "⌂  HOME"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(white)
+            setBackgroundColor(Color.rgb(20, 75, 105))
+            setOnClickListener { showHomeMenu() }
+        }
+        homeRow.addView(homeButton, LinearLayout.LayoutParams(dp(112), dp(42)))
+        content.addView(homeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
     }
 
 

@@ -169,7 +169,7 @@ class TutorTrackingService : Service(), LocationListener {
         } else {
             Notification.Builder(this)
         }
-        return builder.setContentTitle("PhoneCockpit · Tutor attivo")
+        return builder.setContentTitle("AeroPhone Cockpit · Tutor attivo")
             .setContentText(
                 String.format(
                     Locale.getDefault(),

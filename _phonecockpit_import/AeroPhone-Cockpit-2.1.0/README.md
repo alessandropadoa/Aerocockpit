@@ -1,4 +1,4 @@
-# PhoneCockpit 2.0.2
+# AeroPhone Cockpit 2.1.0
 
 Android flight-support application for the Piaggio P.180 Avanti II PT6A-66B.
 
@@ -53,7 +53,11 @@ Android flight-support application for the Piaggio P.180 Avanti II PT6A-66B.
 - Dashboard refresh also updates unit labels and converted values.
 
 
-## PhoneCockpit 2.0.8
+## AeroPhone Cockpit 2.1.0
+- Renamed the installed application label, main header, timer/alarm labels and Tutor notification to AeroPhone Cockpit.
+- Version code 30; version name 2.1.0.
+
+## Previous PhoneCockpit 2.0.8
 - Renamed the installed application label and in-app header to PhoneCockpit.
 - Replaced Cockpit Spinner widgets with explicit unit-selection dialogs so the choices open reliably on tap.
 - Altitude choices: ft and m; speed choices: kt, km/h and mph. Selections persist and refresh values immediately.

@@ -102,7 +102,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(18), dp(16), dp(8)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        header.addView(label("PHONECOCKPIT", 25f, white, true))
+        header.addView(label("AEROPHONE COCKPIT", 25f, white, true))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
         root.addView(header)
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, dp(12)) }
@@ -844,7 +844,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             val now = Calendar.getInstance()
             TimePickerDialog(this@MainActivity, { _, hour, minute ->
                 val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1) }
-                scheduleClockAlert(cal.timeInMillis, "PhoneCockpit · Sveglia")
+                scheduleClockAlert(cal.timeInMillis, "AeroPhone Cockpit · Sveglia")
                 Toast.makeText(this@MainActivity, "Sveglia impostata per %02d:%02d".format(hour, minute), Toast.LENGTH_LONG).show()
             }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
         } })
@@ -854,7 +854,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         content.addView(Button(this).apply { text = "AVVIA TIMER"; setOnClickListener {
             val m = timerMinutes.text.toString().toLongOrNull() ?: 0L; val sec = timerSeconds.text.toString().toLongOrNull() ?: 0L
             if (m < 0 || sec !in 0..59 || m + sec == 0L) Toast.makeText(this@MainActivity, "Inserisci una durata valida", Toast.LENGTH_SHORT).show()
-            else { scheduleClockAlert(System.currentTimeMillis() + (m * 60 + sec) * 1000, "PhoneCockpit · Timer scaduto"); Toast.makeText(this@MainActivity, "Timer avviato", Toast.LENGTH_SHORT).show() }
+            else { scheduleClockAlert(System.currentTimeMillis() + (m * 60 + sec) * 1000, "AeroPhone Cockpit · Timer scaduto"); Toast.makeText(this@MainActivity, "Timer avviato", Toast.LENGTH_SHORT).show() }
         } })
         content.addView(label("CRONOMETRO", 14f, blue, true).apply { setPadding(0, dp(16), 0, dp(6)) })
         clockReadout = label("00:00:00.0", 32f, white, true); content.addView(clockReadout)
@@ -922,7 +922,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private fun showTutor() {
         tutorRunning = prefs.getBoolean(TutorTrackingService.KEY_RUNNING, false)
         reset("TUTOR · VELOCITÀ MEDIA GPS")
-        content.addView(label("Avvia al passaggio sotto la prima telecamera e premi STOP al passaggio sotto la seconda. La registrazione continua anche con lo schermo spento o PhoneCockpit in background, tramite un servizio GPS Android con notifica persistente.", 12f, muted, false))
+        content.addView(label("Avvia al passaggio sotto la prima telecamera e premi STOP al passaggio sotto la seconda. La registrazione continua anche con lo schermo spento o AeroPhone Cockpit in background, tramite un servizio GPS Android con notifica persistente.", 12f, muted, false))
         val distance = metric("DISTANZA GPS", "0", "KM"); val elapsed = metric("TEMPO", "00:00", "MIN:SEC"); val average = metric("VELOCITÀ MEDIA", "—", "KM/H")
         content.addView(distance); content.addView(elapsed); content.addView(average)
         tutorReadout = label("Registrazione non attiva", 12f, muted, true).apply { setPadding(0, dp(10), 0, dp(8)) }; content.addView(tutorReadout)

@@ -1,19 +1,18 @@
-
-name: PhoneCockpit - import ZIP più recente e build
+name: AeroCockpit / PhoneCockpit - import ZIP dalla root e build
 
 on:
   push:
     branches: [main]
     paths:
-      - "incoming/*.zip"
-      - ".github/workflows/phonecockpit-latest-zip.yml"
+      - "*.zip"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: phonecockpit-main-build
+  group: aerocockpit-main-build
   cancel-in-progress: false
 
 jobs:
@@ -26,24 +25,29 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Seleziona lo ZIP con versione numerica più alta
+      - name: Seleziona lo ZIP con versione numerica più alta nella root
         id: latest
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t files < <(
-            find incoming -maxdepth 1 -type f -iname '*.zip' -printf '%f\n' 2>/dev/null |
-            grep -Ei '^PhoneCockpit-v?[0-9]+\.[0-9]+\.[0-9]+\.zip$' |
-            sort -V
-          )
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "Nessun PhoneCockpit-X.Y.Z.zip trovato nella cartella incoming/."
+          candidates="$(mktemp)"
+          while IFS= read -r -d '' file; do
+            name="${file#./}"
+            if [[ "$name" =~ ^(PhoneCockpit|AeroCockpit)-v?([0-9]+\.[0-9]+\.[0-9]+)\.zip$ ]]; then
+              printf '%s\t%s\n' "${BASH_REMATCH[2]}" "$name" >> "$candidates"
+            fi
+          done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0)
+
+          if [[ ! -s "$candidates" ]]; then
+            echo "Nessuno ZIP AeroCockpit-X.Y.Z.zip o PhoneCockpit-X.Y.Z.zip trovato nella root."
             exit 1
           fi
-          latest="${files[-1]}"
-          echo "file=incoming/$latest" >> "$GITHUB_OUTPUT"
+
+          latest="$(sort -V -k1,1 "$candidates" | tail -n 1 | cut -f2-)"
+          echo "file=$latest" >> "$GITHUB_OUTPUT"
           echo "selected=$latest" >> "$GITHUB_OUTPUT"
           echo "ZIP selezionato: $latest"
+          rm -f "$candidates"
 
       - name: Estrai e valida il progetto
         shell: bash
@@ -54,21 +58,22 @@ jobs:
           unzip -q "${{ steps.latest.outputs.file }}" -d _phonecockpit_import
 
           mapfile -t roots < <(find _phonecockpit_import -mindepth 1 -maxdepth 1 -type d)
-          if [ "${#roots[@]}" -ne 1 ]; then
-            echo "Lo ZIP deve contenere una sola cartella principale PhoneCockpit-X.Y.Z."
+          if [[ "${#roots[@]}" -ne 1 ]]; then
+            echo "Lo ZIP deve contenere una sola cartella principale del progetto."
             exit 1
           fi
+
           project="${roots[0]}"
           test -f "$project/settings.gradle.kts"
           test -f "$project/app/build.gradle.kts"
           test -f "$project/app/src/main/AndroidManifest.xml"
 
-          # Aggiorna i sorgenti senza sovrascrivere il workflow
-          # e senza cancellare gli ZIP archiviati in incoming/.
+          # Aggiorna i sorgenti mantenendo workflow e ZIP archiviati nella root.
           rsync -a --delete \
             --exclude='/.git/' \
             --exclude='/.github/' \
-            --exclude='/incoming/' \
+            --exclude='/*.[zZ][iI][pP]' \
+            --exclude='/_phonecockpit_import/' \
             "$project/" ./
 
       - name: Commit e push dei sorgenti su main
@@ -81,7 +86,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "I sorgenti sono già aggiornati."
           else
-            git commit -m "Update PhoneCockpit from ${{ steps.latest.outputs.selected }}"
+            git commit -m "Update app from ${{ steps.latest.outputs.selected }}"
             git push origin HEAD:main
           fi
 

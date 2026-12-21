@@ -87,6 +87,8 @@ jobs:
             echo "I sorgenti sono già aggiornati."
           else
             git commit -m "Update app from ${{ steps.latest.outputs.selected }}"
+            # Integra eventuali commit arrivati su main durante l’import/build.
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 

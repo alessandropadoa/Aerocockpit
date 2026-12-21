@@ -1,57 +1,108 @@
-name: Build AeroCockpit APK
 
-"on":
-  workflow_dispatch:
+name: PhoneCockpit - import ZIP più recente e build
+
+on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - "incoming/*.zip"
+      - ".github/workflows/phonecockpit-latest-zip.yml"
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: phonecockpit-main-build
+  cancel-in-progress: false
 
 jobs:
-  build:
+  import-and-build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main
         uses: actions/checkout@v4
-      - name: Set up Java 17
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Seleziona lo ZIP con versione numerica più alta
+        id: latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(
+            find incoming -maxdepth 1 -type f -iname '*.zip' -printf '%f\n' 2>/dev/null |
+            grep -Ei '^PhoneCockpit-v?[0-9]+\.[0-9]+\.[0-9]+\.zip$' |
+            sort -V
+          )
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "Nessun PhoneCockpit-X.Y.Z.zip trovato nella cartella incoming/."
+            exit 1
+          fi
+          latest="${files[-1]}"
+          echo "file=incoming/$latest" >> "$GITHUB_OUTPUT"
+          echo "selected=$latest" >> "$GITHUB_OUTPUT"
+          echo "ZIP selezionato: $latest"
+
+      - name: Estrai e valida il progetto
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf _phonecockpit_import
+          mkdir -p _phonecockpit_import
+          unzip -q "${{ steps.latest.outputs.file }}" -d _phonecockpit_import
+
+          mapfile -t roots < <(find _phonecockpit_import -mindepth 1 -maxdepth 1 -type d)
+          if [ "${#roots[@]}" -ne 1 ]; then
+            echo "Lo ZIP deve contenere una sola cartella principale PhoneCockpit-X.Y.Z."
+            exit 1
+          fi
+          project="${roots[0]}"
+          test -f "$project/settings.gradle.kts"
+          test -f "$project/app/build.gradle.kts"
+          test -f "$project/app/src/main/AndroidManifest.xml"
+
+          # Aggiorna i sorgenti senza sovrascrivere il workflow
+          # e senza cancellare gli ZIP archiviati in incoming/.
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --exclude='/incoming/' \
+            "$project/" ./
+
+      - name: Commit e push dei sorgenti su main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "I sorgenti sono già aggiornati."
+          else
+            git commit -m "Update PhoneCockpit from ${{ steps.latest.outputs.selected }}"
+            git push origin HEAD:main
+          fi
+
+      - name: Configura Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - name: Accept Android SDK licenses and install packages
-        shell: bash
-        run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Set up Gradle 8.13
+          java-version: "17"
+
+      - name: Configura Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
-      - name: Verify and extract AeroCockpit 2.0.6 source
-        shell: bash
-        run: |
-          test -f AeroCockpit-v2.0.6.zip
-          unzip -tq AeroCockpit-v2.0.6.zip
-          unzip -q AeroCockpit-v2.0.6.zip
-          test -f AeroCockpit-2.0.6/app/build.gradle.kts
-          grep -q 'versionName = "2.0.6"' AeroCockpit-2.0.6/app/build.gradle.kts
-          test -f AeroCockpit-2.0.6/app/src/main/assets/afm_digitized_curves.json
-          python3 -m json.tool AeroCockpit-2.0.6/app/src/main/assets/afm_digitized_curves.json >/dev/null
-      - name: Build debug APK
-        working-directory: AeroCockpit-2.0.6
-        run: gradle assembleDebug
-      - name: Verify APK signature
-        working-directory: AeroCockpit-2.0.6
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload APK
+          gradle-version: "8.13"
+
+      - name: Compila APK debug
+        run: gradle --no-daemon assembleDebug
+
+      - name: Pubblica APK come artefatto
         uses: actions/upload-artifact@v4
         with:
-          name: AeroCockpit-2.0.6-debug-APK
-          path: AeroCockpit-2.0.6/app/build/outputs/apk/debug/app-debug.apk
+          name: PhoneCockpit-${{ steps.latest.outputs.selected }}-debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

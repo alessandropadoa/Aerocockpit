@@ -11,8 +11,8 @@ android {
         applicationId = "com.local.aerocockpit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "2.5.0"
+        versionCode = 37
+        versionName = "2.8.0"
     }
 
     compileOptions {
@@ -20,16 +20,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        create("stable") {
+            val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "aerophone"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
         }
     }
 
-    signingConfigs {
+    buildTypes {
         getByName("debug") {
-            enableV1Signing = true
-            enableV2Signing = true
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 }

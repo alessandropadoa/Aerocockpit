@@ -133,8 +133,18 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
 
     private fun buildShell() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(28), dp(16), dp(18)) }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        header.addView(label("AEROPHONE COCKPIT", 25f, white, true))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        val brandLogo = ImageView(this).apply {
+            setImageResource(R.drawable.aerophone_logo)
+            contentDescription = "AeroPhone Cockpit"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }
+        header.addView(brandLogo, LinearLayout.LayoutParams(-1, dp(104)))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
         root.addView(header)
 
@@ -148,17 +158,23 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(panel)
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(13, 34, 52), Color.rgb(5, 19, 32))
+                ).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.rgb(0, 153, 205))
+                }
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(8), dp(14), dp(8), dp(14))
+                setPadding(dp(8), dp(10), dp(8), dp(10))
                 setOnClickListener { openSection(index) }
-                addView(TextView(this@MainActivity).apply {
-                    text = sectionIcons[index]
-                    textSize = 34f
-                    gravity = Gravity.CENTER
-                    setTextColor(blue)
-                }, LinearLayout.LayoutParams(-1, dp(42)))
+                val iconNames = listOf("cockpit", "converter", "climb", "crosswind", "clock", "calculator", "tutor", "countries", "reference", "airports")
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(resources.getIdentifier("tile_${iconNames[index]}", "drawable", packageName))
+                    contentDescription = title
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, LinearLayout.LayoutParams(dp(62), dp(62)))
                 addView(TextView(this@MainActivity).apply {
                     text = title
                     textSize = 11f
@@ -170,7 +186,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             }
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(104)
+                height = dp(124)
                 columnSpec = GridLayout.spec(index % 2, 1f)
                 rowSpec = GridLayout.spec(index / 2)
                 setMargins(dp(4), dp(4), dp(4), dp(4))

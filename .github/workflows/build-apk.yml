@@ -103,7 +103,25 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Compila APK debug
+      - name: Prepara la chiave di firma stabile
+        shell: bash
+        env:
+          AEROPHONE_KEYSTORE_BASE64: ${{ secrets.AEROPHONE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AEROPHONE_KEYSTORE_BASE64:-}" ]]; then
+            echo "Manca il secret AEROPHONE_KEYSTORE_BASE64. Configura i tre Actions secrets indicati nelle istruzioni."
+            exit 1
+          fi
+          echo "$AEROPHONE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aerophone-release.jks"
+          test -s "$RUNNER_TEMP/aerophone-release.jks"
+
+      - name: Compila APK con firma stabile
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/aerophone-release.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: aerophone
         run: gradle --no-daemon assembleDebug
 
       - name: Pubblica APK come artefatto

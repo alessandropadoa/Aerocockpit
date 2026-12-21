@@ -120,7 +120,7 @@ jobs:
         env:
           SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/aerophone-release.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_KEY_PASSWORD }}
           SIGNING_KEY_ALIAS: aerophone
         run: gradle --no-daemon assembleDebug
 

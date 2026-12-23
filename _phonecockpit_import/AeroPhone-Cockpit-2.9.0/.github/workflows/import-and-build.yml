@@ -1,0 +1,102 @@
+name: import-and-build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "*.zip"
+      - ".github/workflows/import-and-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Extract latest source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(find . -maxdepth 1 -type f -name 'AeroPhone-Cockpit-v*.zip' | sort -V | tail -n 1)"
+          if [[ -z "$ZIP" ]]; then
+            echo "::error::No AeroPhone-Cockpit-v*.zip found in repository root."
+            exit 1
+          fi
+          mkdir -p imported
+          unzip -q "$ZIP" -d imported
+          PROJECT="$(find imported -mindepth 1 -maxdepth 3 -name settings.gradle.kts -printf '%h\\n' | head -n 1)"
+          if [[ -z "$PROJECT" ]]; then
+            echo "::error::settings.gradle.kts not found in source ZIP."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT" >> "$GITHUB_ENV"
+          echo "Imported $ZIP from $PROJECT"
+
+      - name: Restore permanent release keystore
+        shell: bash
+        env:
+          AEROPHONE_KEYSTORE_BASE64: ${{ secrets.AEROPHONE_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: aerophone
+        run: |
+          set -euo pipefail
+          if [[ -z "$AEROPHONE_KEYSTORE_BASE64" || -z "$SIGNING_STORE_PASSWORD" || -z "$SIGNING_KEY_PASSWORD" ]]; then
+            echo "::error::Missing one of the existing signing secrets: AEROPHONE_KEYSTORE_BASE64, AEROPHONE_STORE_PASSWORD, AEROPHONE_KEY_PASSWORD."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$AEROPHONE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/aerophone-upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/signing/aerophone-upload.jks" -storepass "$SIGNING_STORE_PASSWORD" -alias aerophone >/dev/null
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/signing/aerophone-upload.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=aerophone" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Build signed Android App Bundle (AAB)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon bundleRelease
+
+      - name: Verify APK and AAB outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$PROJECT_DIR/app/build/outputs/apk/release"
+          AAB="$PROJECT_DIR/app/build/outputs/bundle/release"
+          find "$APK" -maxdepth 1 -type f -name '*.apk' -print -quit | grep -q . || { echo "::error::Release APK not found."; exit 1; }
+          find "$AAB" -maxdepth 1 -type f -name '*.aab' -print -quit | grep -q . || { echo "::error::Release AAB not found."; exit 1; }
+          echo "APK and AAB outputs verified."
+
+      - name: Publish APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AeroPhone-Cockpit-APK-${{ github.run_number }}
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AeroPhone-Cockpit-AAB-${{ github.run_number }}
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30

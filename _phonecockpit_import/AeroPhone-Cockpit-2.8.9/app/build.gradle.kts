@@ -11,8 +11,8 @@ android {
         applicationId = "com.local.aerocockpit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "2.8.6"
+        versionCode = 46
+        versionName = "2.8.9"
     }
 
     compileOptions {
@@ -27,14 +27,19 @@ android {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "aerophone"
-                keyPassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                    ?: System.getenv("SIGNING_STORE_PASSWORD")
             }
         }
     }
 
     buildTypes {
         getByName("debug") {
+            // Debug builds remain installable without release credentials.
+        }
+        getByName("release") {
             signingConfig = signingConfigs.getByName("stable")
+            isMinifyEnabled = false
         }
     }
 }
@@ -47,6 +52,6 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 
 
 dependencies {
-    implementation("com.google.android.gms:play-services-ads:25.5.0")
-    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
 }

@@ -1,0 +1,85 @@
+name: import-and-build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "*.zip"
+      - ".github/workflows/import-and-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Import latest AeroPhone Cockpit source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(find . -maxdepth 1 -type f -name 'AeroPhone-Cockpit-v*.zip' | sort -V | tail -n 1)"
+          if [[ -z "$ZIP" ]]; then
+            echo "No AeroPhone-Cockpit-v*.zip found in repository root."
+            exit 1
+          fi
+          mkdir -p imported
+          unzip -q "$ZIP" -d imported
+          PROJECT="$(find imported -mindepth 1 -maxdepth 2 -name settings.gradle.kts -printf '%h\\n' | head -n 1)"
+          if [[ -z "$PROJECT" ]]; then
+            echo "settings.gradle.kts not found in source ZIP."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT" >> "$GITHUB_ENV"
+          echo "Imported $ZIP from $PROJECT"
+
+      - name: Restore permanent release keystore
+        shell: bash
+        env:
+          AEROPHONE_KEYSTORE_BASE64: ${{ secrets.AEROPHONE_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: aerophone
+        run: |
+          set -euo pipefail
+          if [[ -z "$AEROPHONE_KEYSTORE_BASE64" || -z "$SIGNING_STORE_PASSWORD" ]]; then
+            echo "::error::Missing permanent signing secrets. Configure the existing secrets AEROPHONE_KEYSTORE_BASE64, AEROPHONE_STORE_PASSWORD and AEROPHONE_KEY_PASSWORD in GitHub Actions. Alias is fixed to aerophone. Do not generate a new keystore."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          echo "$AEROPHONE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/aerophone-upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/signing/aerophone-upload.jks" -storepass "$SIGNING_STORE_PASSWORD" >/dev/null
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/signing/aerophone-upload.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=${SIGNING_KEY_PASSWORD:-$SIGNING_STORE_PASSWORD}" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=${SIGNING_KEY_ALIAS:-aerophone}" >> "$GITHUB_ENV"
+
+      - name: Build signed APK and Android App Bundle
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          gradle --no-daemon assembleRelease bundleRelease
+
+      - name: Publish APK and AAB artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AeroPhone-Cockpit-${{ github.run_number }}-APK-AAB
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+            ${{ env.PROJECT_DIR }}/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30

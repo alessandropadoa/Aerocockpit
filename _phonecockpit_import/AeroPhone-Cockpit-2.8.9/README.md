@@ -90,7 +90,7 @@ Source and terms: https://ourairports.com/data/ (public domain; no guarantee of 
 - Version name: 2.3.0.
 
 
-## Google AdMob (2.8.6)
+## Google AdMob (2.8.9)
 
 - Google Mobile Ads SDK Android: `play-services-ads:25.5.0`.
 - Google UMP consent SDK: `user-messaging-platform:4.0.0`.

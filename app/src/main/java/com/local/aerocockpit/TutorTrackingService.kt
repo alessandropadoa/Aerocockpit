@@ -169,14 +169,28 @@ class TutorTrackingService : Service(), LocationListener {
         } else {
             Notification.Builder(this)
         }
+        val selectedUnit = prefs.getString("tutor_speed_unit", "km/h") ?: "km/h"
+        val displayedSpeed = when (selectedUnit) {
+            "mph" -> averageKmh * 0.621371
+            "kt" -> averageKmh * 0.539957
+            else -> averageKmh
+        }
+        val openTutorIntent = Intent(this, MainActivity::class.java).apply {
+            putExtra(EXTRA_OPEN_TUTOR, true)
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val contentFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val contentPendingIntent = PendingIntent.getActivity(this, 5101, openTutorIntent, contentFlags)
         return builder.setContentTitle("AeroPhone Cockpit · Tutor attivo")
             .setContentText(
                 String.format(
                     Locale.getDefault(),
-                    "Media %.1f km/h · Tempo %02d:%02d · Distanza %.2f km",
-                    averageKmh, elapsed / 60000, (elapsed / 1000) % 60, distanceKm
+                    "Media %.1f %s · Tempo %02d:%02d · Distanza %.2f km",
+                    displayedSpeed, selectedUnit, elapsed / 60000, (elapsed / 1000) % 60, distanceKm
                 )
             )
+            .setContentIntent(contentPendingIntent)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -192,6 +206,7 @@ class TutorTrackingService : Service(), LocationListener {
 
     companion object {
         const val EXTRA_COMMAND = "tutor_command"
+        const val EXTRA_OPEN_TUTOR = "open_tutor_from_notification"
         const val COMMAND_START = "START"
         const val COMMAND_STOP = "STOP"
         const val COMMAND_RESTART = "RESTART"

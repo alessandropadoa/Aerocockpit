@@ -28,6 +28,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import android.widget.FrameLayout
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.MobileAds
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
+import com.google.android.ump.ConsentInformation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +52,12 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private val white = Color.WHITE
     private val muted = Color.rgb(158, 177, 196)
     private lateinit var root: LinearLayout
+    private lateinit var adContainer: FrameLayout
+    private var bannerAdView: AdView? = null
+    private var adsInitialized = false
+    private var adsStartRequested = false
+    private lateinit var consentInformation: ConsentInformation
+    private lateinit var privacyOptionsButton: TextView
     private lateinit var content: LinearLayout
     private lateinit var menuPanel: GridLayout
     private lateinit var homeScroll: ScrollView
@@ -84,10 +98,25 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         tutorRunning = prefs.getBoolean(TutorTrackingService.KEY_RUNNING, false)
         altitudeUnit = prefs.getString("cockpit_altitude_unit", "ft") ?: "ft"
         speedUnit = prefs.getString("cockpit_speed_unit", "kt") ?: "kt"
-        selectedTab = savedInstanceState?.getInt("selectedTab", 0) ?: 0
-        isHome = savedInstanceState?.getBoolean("isHome", true) ?: true
+        val openTutorFromNotification = intent?.getBooleanExtra(TutorTrackingService.EXTRA_OPEN_TUTOR, false) == true
+        selectedTab = if (openTutorFromNotification) 6 else (savedInstanceState?.getInt("selectedTab", 0) ?: 0)
+        isHome = if (openTutorFromNotification) false else (savedInstanceState?.getBoolean("isHome", true) ?: true)
         buildShell()
+        initializeAds()
         if (isHome) showHomeMenu() else showSelectedTab()
+    }
+
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(TutorTrackingService.EXTRA_OPEN_TUTOR, false)) {
+            selectedTab = 6
+            isHome = false
+            homeScroll.visibility = View.GONE
+            sectionScroll.visibility = View.VISIBLE
+            showSelectedTab()
+        }
     }
 
     @Deprecated("Deprecated in Android API 33; retained for compatibility")
@@ -209,12 +238,84 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         }
         root.addView(sectionScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label("Dati indicativi da sensori smartphone · non usare come strumenti primari di volo", 10f, muted, false).apply { setPadding(0, dp(5), 0, dp(3)) })
-        // Reserved adaptive banner area: keeps future AdMob ads away from controls and text.
-        root.addView(View(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Spazio riservato per banner pubblicitario"
-        }, LinearLayout.LayoutParams(-1, dp(60)))
+        // Banner AdMob ancorato in basso: slot dedicato, senza sovrapposizioni.
+        adContainer = FrameLayout(this).apply {
+            setBackgroundColor(bg)
+            minimumHeight = dp(50)
+            contentDescription = "Banner pubblicitario"
+        }
+        privacyOptionsButton = label("Opzioni privacy", 10f, muted, false).apply {
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener {
+                UserMessagingPlatform.showPrivacyOptionsForm(this@MainActivity) { _ ->
+                    if (consentInformation.canRequestAds()) startAdsSdk()
+                }
+            }
+        }
+        root.addView(privacyOptionsButton, LinearLayout.LayoutParams(-1, dp(22)))
+        root.addView(adContainer, LinearLayout.LayoutParams(-1, dp(60)))
         setContentView(root)
+    }
+
+    private fun initializeAds() {
+        consentInformation = UserMessagingPlatform.getConsentInformation(this)
+        val params = ConsentRequestParameters.Builder().build()
+        consentInformation.requestConsentInfoUpdate(
+            this,
+            params,
+            {
+                privacyOptionsButton.visibility =
+                    if (consentInformation.privacyOptionsRequirementStatus ==
+                        ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) View.VISIBLE else View.GONE
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { _ ->
+                    if (consentInformation.canRequestAds()) startAdsSdk()
+                }
+            },
+            { _ ->
+                // In caso di errore di rete UMP può comunque consentire l'uso
+                // di una scelta valida già memorizzata nella sessione precedente.
+                if (consentInformation.canRequestAds()) startAdsSdk()
+            }
+        )
+    }
+
+    private fun startAdsSdk() {
+        if (adsStartRequested || isFinishing || isDestroyed) return
+        adsStartRequested = true
+        MobileAds.initialize(applicationContext) {
+            runOnUiThread {
+                adsInitialized = true
+                loadAdaptiveBanner()
+            }
+        }
+    }
+
+    private fun loadAdaptiveBanner() {
+        if (!adsInitialized || isFinishing || isDestroyed || bannerAdView != null) return
+        adContainer.post {
+            if (isFinishing || isDestroyed || bannerAdView != null) return@post
+            val density = resources.displayMetrics.density
+            val widthDp = (adContainer.width / density).toInt().coerceAtLeast(1)
+            val adView = AdView(this)
+            adView.adUnitId = "ca-app-pub-4373939767836308/7109289971"
+            adView.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp))
+            bannerAdView = adView
+            adContainer.removeAllViews()
+            adContainer.addView(adView, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ))
+            adView.loadAd(AdRequest.Builder().build())
+        }
+    }
+
+    override fun onDestroy() {
+        bannerAdView?.destroy()
+        bannerAdView = null
+        super.onDestroy()
     }
 
     private fun reset(title: String) {
@@ -683,8 +784,17 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
-    override fun onResume() { super.onResume(); if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) requestGps() }
-    override fun onPause() { super.onPause(); try { locationManager.removeUpdates(this) } catch (_: Exception) {}; sensorManager.unregisterListener(this) }
+    override fun onResume() {
+        super.onResume()
+        bannerAdView?.resume()
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) requestGps()
+    }
+    override fun onPause() {
+        bannerAdView?.pause()
+        super.onPause()
+        try { locationManager.removeUpdates(this) } catch (_: Exception) {}
+        sensorManager.unregisterListener(this)
+    }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) { super.onRequestPermissionsResult(requestCode, permissions, grantResults); if (requestCode == 41 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) requestGps() }
 
     override fun onLocationChanged(location: Location) {
@@ -1096,8 +1206,19 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         tutorRunning = prefs.getBoolean(TutorTrackingService.KEY_RUNNING, false)
         reset("TUTOR · VELOCITÀ MEDIA GPS")
         content.addView(label("Avvia al passaggio sotto la prima telecamera e premi STOP al passaggio sotto la seconda. La registrazione continua anche con lo schermo spento o AeroPhone Cockpit in background, tramite un servizio GPS Android con notifica persistente.", 12f, muted, false))
-        val distance = metric("DISTANZA GPS", "0", "KM"); val elapsed = metric("TEMPO", "00:00", "MIN:SEC"); val average = metric("VELOCITÀ MEDIA", "—", "KM/H")
-        content.addView(distance); content.addView(elapsed); content.addView(average)
+        val tutorSpeedUnit = prefs.getString("tutor_speed_unit", "km/h") ?: "km/h"
+        content.addView(label("UNITÀ VELOCITÀ", 11f, muted, true).apply { setPadding(0, dp(10), 0, dp(2)) })
+        val speedUnits = listOf("km/h", "mph", "kt")
+        val speedSelector = spinner(speedUnits, tutorSpeedUnit) { unit ->
+            prefs.edit().putString("tutor_speed_unit", unit).apply()
+            updateTutorReadout()
+        }
+        content.addView(speedSelector, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+        val distance = metric("DISTANZA GPS", "0", "KM")
+        val elapsed = metric("TEMPO", "00:00", "MIN:SEC")
+        val average = metric("VELOCITÀ MEDIA", "—", tutorSpeedUnit.uppercase(Locale.ROOT))
+        val pace = metric("PASSO MEDIO", "—", "MIN/KM")
+        content.addView(distance); content.addView(elapsed); content.addView(average); content.addView(pace)
         tutorReadout = label("Registrazione non attiva", 12f, muted, true).apply { setPadding(0, dp(10), 0, dp(8)) }; content.addView(tutorReadout)
         val startStop = Button(this).apply { text = if (tutorRunning) "STOP REGISTRAZIONE" else "AVVIA REGISTRAZIONE"; setOnClickListener {
             if (!tutorRunning) {
@@ -1141,10 +1262,22 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         val elapsed = if (start > 0L) (now - start).coerceAtLeast(0L) else 0L
         val distanceM = prefs.getFloat(TutorTrackingService.KEY_DISTANCE_M, 0f).toDouble()
         val km = distanceM / 1000.0; val hours = elapsed / 3600000.0
-        val avg = if (hours > 0) km / hours else 0.0
+        val avgKmh = if (hours > 0) km / hours else 0.0
+        val selectedUnit = prefs.getString("tutor_speed_unit", "km/h") ?: "km/h"
+        val avgDisplay = when (selectedUnit) {
+            "mph" -> avgKmh * 0.621371
+            "kt" -> avgKmh * 0.539957
+            else -> avgKmh
+        }
+        val paceMinPerKm = if (avgKmh > 0.0) 60.0 / avgKmh else 0.0
         readouts["DISTANZA GPS"]?.text = String.format(Locale.US, "%.2f", km)
         readouts["TEMPO"]?.text = "%02d:%02d".format(elapsed / 60000, (elapsed / 1000) % 60)
-        readouts["VELOCITÀ MEDIA"]?.text = if (elapsed > 0) String.format(Locale.US, "%.1f", avg) else "—"
+        readouts["VELOCITÀ MEDIA"]?.text = if (elapsed > 0 && km > 0) String.format(Locale.US, "%.1f", avgDisplay) else "—"
+        unitReadouts["VELOCITÀ MEDIA"]?.text = selectedUnit.uppercase(Locale.ROOT)
+        readouts["PASSO MEDIO"]?.text = if (avgKmh > 0.0) {
+            val totalSeconds = (paceMinPerKm * 60.0).roundToInt()
+            "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+        } else "—"
         tutorReadout?.text = if (tutorRunning) "● REGISTRAZIONE ATTIVA · GPS IN BACKGROUND" else "Registrazione ferma"
         if (tutorRunning) uiHandler.postDelayed({ updateTutorReadout() }, 1000)
     }

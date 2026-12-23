@@ -88,3 +88,17 @@ Source and terms: https://ourairports.com/data/ (public domain; no guarantee of 
 
 - Version code: 32.
 - Version name: 2.3.0.
+
+
+## Google AdMob (2.8.6)
+
+- Google Mobile Ads SDK Android: `play-services-ads:25.5.0`.
+- Google UMP consent SDK: `user-messaging-platform:4.0.0`.
+- AdMob App ID: `ca-app-pub-4373939767836308~3730804824`.
+- Adaptive anchored banner unit: `ca-app-pub-4373939767836308/7109289971`.
+- Banner rendered in a dedicated bottom layout slot; the app content is measured above it and is not overlaid.
+- UMP consent information is refreshed at each app launch; ads are requested only when `canRequestAds()` allows it.
+- A privacy-options entry point is shown when UMP reports that it is required.
+- The banner follows Activity pause/resume/destroy lifecycle callbacks.
+
+Create and publish the relevant privacy messages in AdMob > Privacy & messaging. Ad serving may take up to an hour after creating a new ad unit. Google recommends test ad units during development; replace the production unit with the Android test banner ID while testing if needed.

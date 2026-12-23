@@ -11,8 +11,8 @@ android {
         applicationId = "com.local.aerocockpit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 41
-        versionName = "2.8.4"
+        versionCode = 43
+        versionName = "2.8.6"
     }
 
     compileOptions {
@@ -43,4 +43,10 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+
+dependencies {
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 }

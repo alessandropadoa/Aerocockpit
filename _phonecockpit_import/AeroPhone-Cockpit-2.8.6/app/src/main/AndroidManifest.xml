@@ -17,6 +17,9 @@
         android:theme="@style/AppTheme"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false">
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-4373939767836308~3730804824" />
         <receiver android:name=".ClockAlertReceiver" android:enabled="true" android:exported="false" />
         <service android:name=".TutorTrackingService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" />
         <activity

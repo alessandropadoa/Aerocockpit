@@ -1,11 +1,11 @@
-name: AeroCockpit / PhoneCockpit - import ZIP dalla root e build
+name: AeroPhone Cockpit - APK + AAB firmati
 
 on:
   push:
     branches: [main]
     paths:
       - "*.zip"
-      - ".github/workflows/**"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -37,12 +37,10 @@ jobs:
               printf '%s\t%s\n' "${BASH_REMATCH[2]}" "$name" >> "$candidates"
             fi
           done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0)
-
           if [[ ! -s "$candidates" ]]; then
-            echo "Nessuno ZIP AeroCockpit-X.Y.Z.zip o PhoneCockpit-X.Y.Z.zip trovato nella root."
+            echo "::error::Nessuno ZIP AeroPhone-Cockpit-X.Y.Z.zip trovato nella root."
             exit 1
           fi
-
           latest="$(sort -V -k1,1 "$candidates" | tail -n 1 | cut -f2-)"
           echo "file=$latest" >> "$GITHUB_OUTPUT"
           echo "selected=$latest" >> "$GITHUB_OUTPUT"
@@ -56,23 +54,19 @@ jobs:
           rm -rf _phonecockpit_import
           mkdir -p _phonecockpit_import
           unzip -q "${{ steps.latest.outputs.file }}" -d _phonecockpit_import
-
           mapfile -t roots < <(find _phonecockpit_import -mindepth 1 -maxdepth 1 -type d)
           if [[ "${#roots[@]}" -ne 1 ]]; then
-            echo "Lo ZIP deve contenere una sola cartella principale del progetto."
+            echo "::error::Lo ZIP deve contenere una sola cartella principale del progetto."
             exit 1
           fi
-
           project="${roots[0]}"
           test -f "$project/settings.gradle.kts"
           test -f "$project/app/build.gradle.kts"
           test -f "$project/app/src/main/AndroidManifest.xml"
-
-          # Aggiorna i sorgenti mantenendo workflow e ZIP archiviati nella root.
           rsync -a --delete \
             --exclude='/.git/' \
             --exclude='/.github/' \
-            --exclude='/*.[zZ][iI][pP]' \
+            --exclude='/*.zip' \
             --exclude='/_phonecockpit_import/' \
             "$project/" ./
 
@@ -83,11 +77,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "I sorgenti sono già aggiornati."
-          else
+          if ! git diff --cached --quiet; then
             git commit -m "Update app from ${{ steps.latest.outputs.selected }}"
-            # Integra eventuali commit arrivati su main durante l’import/build.
             git pull --rebase origin main
             git push origin HEAD:main
           fi
@@ -103,31 +94,58 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Prepara la chiave di firma stabile
+      - name: Prepara la firma permanente
         shell: bash
         env:
           AEROPHONE_KEYSTORE_BASE64: ${{ secrets.AEROPHONE_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "${AEROPHONE_KEYSTORE_BASE64:-}" ]]; then
-            echo "Manca il secret AEROPHONE_KEYSTORE_BASE64. Configura i tre Actions secrets indicati nelle istruzioni."
-            exit 1
-          fi
-          echo "$AEROPHONE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aerophone-release.jks"
-          test -s "$RUNNER_TEMP/aerophone-release.jks"
+          for name in AEROPHONE_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Secret mancante: $name (controlla i tre Secrets già configurati)."
+              exit 1
+            fi
+          done
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$AEROPHONE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/aerophone-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/signing/aerophone-release.jks" \
+            -storepass "$SIGNING_STORE_PASSWORD" -alias aerophone >/dev/null
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/signing/aerophone-release.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=aerophone" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Compila APK con firma stabile
-        env:
-          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/aerophone-release.jks
-          SIGNING_STORE_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.AEROPHONE_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: aerophone
-        run: gradle --no-daemon assembleDebug
+      - name: Compila APK release firmato
+        run: gradle --no-daemon --stacktrace assembleRelease
 
-      - name: Pubblica APK come artefatto
+      - name: Compila AAB release firmato
+        run: gradle --no-daemon --stacktrace bundleRelease
+
+      - name: Verifica APK e AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          AAB="$(find app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' -print -quit)"
+          [[ -n "$APK" && -s "$APK" ]] || { echo "::error::APK release non trovato."; exit 1; }
+          [[ -n "$AAB" && -s "$AAB" ]] || { echo "::error::AAB release non trovato."; exit 1; }
+          echo "APK: $APK"
+          echo "AAB: $AAB"
+
+      - name: Pubblica APK release
         uses: actions/upload-artifact@v4
         with:
-          name: PhoneCockpit-${{ steps.latest.outputs.selected }}-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: AeroPhone-Cockpit-APK-release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Pubblica AAB release
+        uses: actions/upload-artifact@v4
+        with:
+          name: AeroPhone-Cockpit-AAB-release-${{ github.run_number }}
+          path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30

@@ -90,10 +90,10 @@ Source and terms: https://ourairports.com/data/ (public domain; no guarantee of 
 - Version name: 2.3.0.
 
 
-## Google AdMob (2.9.0)
+## Google AdMob (2.9.2)
 
-- Google Mobile Ads SDK Android: `play-services-ads:25.5.0`.
-- Google UMP consent SDK: `user-messaging-platform:4.0.0`.
+- Google Mobile Ads SDK Android: `play-services-ads:23.6.0`.
+- Google UMP consent SDK: `user-messaging-platform:3.2.0`.
 - AdMob App ID: `ca-app-pub-4373939767836308~3730804824`.
 - Adaptive anchored banner unit: `ca-app-pub-4373939767836308/7109289971`.
 - Banner rendered in a dedicated bottom layout slot; the app content is measured above it and is not overlaid.
@@ -102,3 +102,19 @@ Source and terms: https://ourairports.com/data/ (public domain; no guarantee of 
 - The banner follows Activity pause/resume/destroy lifecycle callbacks.
 
 Create and publish the relevant privacy messages in AdMob > Privacy & messaging. Ad serving may take up to an hour after creating a new ad unit. Google recommends test ad units during development; replace the production unit with the Android test banner ID while testing if needed.
+
+
+### Comando rapido annunci — 2.9.1
+Nella schermata HOME, quattro tocchi rapidi sul logo AeroPhone Cockpit entro 1,8 secondi nascondono il banner AdMob e salvano la preferenza sul dispositivo. Ripetendo la sequenza, gli annunci vengono riattivati.
+
+
+## Versione 2.9.2 – AdMob e comando rapido annunci
+
+- Prima apertura della 2.9.2: reset una tantum del vecchio flag di test, così gli annunci partono attivi dopo l'aggiornamento.
+- Quattro tocchi rapidi sul logo nella schermata HOME (entro 2,5 secondi) alternano annunci attivi/disattivi. La scelta viene salvata sul dispositivo e resta valida dopo la chiusura e il riavvio.
+- Conferma a schermo tramite messaggio; la disattivazione rimuove il banner e la riattivazione richiede nuovamente il caricamento.
+- Stato di caricamento e messaggi di errore AdMob/UMP visibili nell'area banner: consenso non disponibile, errore di richiesta o assenza di annunci (no fill) non lasciano più uno spazio apparentemente vuoto.
+- Il pulsante Opzioni privacy resta separato dal comando rapido e viene mostrato quando richiesto da UMP.
+- Version code 49; version name 2.9.2. La chiave di firma permanente e il workflow APK + AAB restano invariati.
+
+Nota: la presenza del codice AdMob non garantisce che Google restituisca sempre un annuncio. Account, pubblicazione dell'unità, consenso, rete e disponibilità degli annunci possono produrre un no-fill; in tal caso la schermata mostra il relativo errore. Non cliccare mai sugli annunci reali per testarli.

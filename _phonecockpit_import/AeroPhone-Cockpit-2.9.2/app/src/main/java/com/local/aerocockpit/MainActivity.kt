@@ -29,6 +29,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import android.widget.FrameLayout
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -54,8 +56,12 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private lateinit var root: LinearLayout
     private lateinit var adContainer: FrameLayout
     private var bannerAdView: AdView? = null
+    private var adStatusView: TextView? = null
     private var adsInitialized = false
     private var adsStartRequested = false
+    private var adsDisabledBySecret = false
+    private var logoRapidTapCount = 0
+    private var lastLogoTapAt = 0L
     private lateinit var consentInformation: ConsentInformation
     private lateinit var privacyOptionsButton: TextView
     private lateinit var content: LinearLayout
@@ -95,6 +101,15 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         history.addAll(prefs.getStringSet("track", emptySet())?.toList()?.sorted() ?: emptyList())
+        // Prima installazione della logica 2.9.2: riporta gli annunci allo stato attivo
+        // una sola volta, evitando che un vecchio flag di test nasconda il banner dopo l'update.
+        if (!prefs.getBoolean("ads_toggle_initialized_2_9_2", false)) {
+            prefs.edit()
+                .putBoolean("ads_disabled_hidden", false)
+                .putBoolean("ads_toggle_initialized_2_9_2", true)
+                .apply()
+        }
+        adsDisabledBySecret = prefs.getBoolean("ads_disabled_hidden", false)
         tutorRunning = prefs.getBoolean(TutorTrackingService.KEY_RUNNING, false)
         altitudeUnit = prefs.getString("cockpit_altitude_unit", "ft") ?: "ft"
         speedUnit = prefs.getString("cockpit_speed_unit", "kt") ?: "kt"
@@ -173,6 +188,9 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
         }
+        brandLogo.setOnClickListener { handleHiddenAdsGesture() }
+        brandLogo.isClickable = true
+        brandLogo.isFocusable = true
         header.addView(brandLogo, LinearLayout.LayoutParams(-1, dp(78)))
         header.addView(label("FLIGHT TOOLS  •  OFFLINE", 11f, muted, true))
         root.addView(header)
@@ -242,8 +260,13 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         adContainer = FrameLayout(this).apply {
             setBackgroundColor(bg)
             minimumHeight = dp(50)
-            contentDescription = "Banner pubblicitario"
+            contentDescription = "Area annunci pubblicitari"
         }
+        adStatusView = label("Annunci pubblicitari: in attesa del consenso e del caricamento", 9f, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        adContainer.addView(adStatusView, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         privacyOptionsButton = label("Opzioni privacy", 10f, muted, false).apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
@@ -259,7 +282,40 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         setContentView(root)
     }
 
+    private fun handleHiddenAdsGesture() {
+        if (!isHome) return
+        val now = SystemClock.elapsedRealtime()
+        // Quattro tocchi sul logo entro 2,5 secondi: alterna lo stato degli annunci.
+        if (now - lastLogoTapAt > 2500L) logoRapidTapCount = 0
+        lastLogoTapAt = now
+        logoRapidTapCount++
+        if (logoRapidTapCount >= 4) {
+            logoRapidTapCount = 0
+            adsDisabledBySecret = !adsDisabledBySecret
+            prefs.edit().putBoolean("ads_disabled_hidden", adsDisabledBySecret).apply()
+            if (adsDisabledBySecret) {
+                bannerAdView?.destroy()
+                bannerAdView = null
+                adContainer.removeAllViews()
+                adContainer.visibility = View.GONE
+                privacyOptionsButton.visibility = View.GONE
+                Toast.makeText(this, "Pubblicità disattivata su questo dispositivo", Toast.LENGTH_LONG).show()
+            } else {
+                adContainer.visibility = View.VISIBLE
+                adContainer.removeAllViews()
+                adStatusView?.text = "Annunci riattivati: caricamento in corso…"
+                adStatusView?.let { adContainer.addView(it, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)) }
+                adsStartRequested = false
+                if (adsInitialized) loadAdaptiveBanner() else initializeAds()
+                Toast.makeText(this, "Pubblicità riattivata", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun initializeAds() {
+        if (adsDisabledBySecret || isFinishing || isDestroyed) return
+        adContainer.visibility = View.VISIBLE
+        adStatusView?.text = "Annunci pubblicitari: verifica del consenso…"
         consentInformation = UserMessagingPlatform.getConsentInformation(this)
         val params = ConsentRequestParameters.Builder().build()
         consentInformation.requestConsentInfoUpdate(
@@ -269,21 +325,29 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
                 privacyOptionsButton.visibility =
                     if (consentInformation.privacyOptionsRequirementStatus ==
                         ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) View.VISIBLE else View.GONE
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { _ ->
-                    if (consentInformation.canRequestAds()) startAdsSdk()
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { formError ->
+                    if (consentInformation.canRequestAds()) {
+                        startAdsSdk()
+                    } else {
+                        adStatusView?.text = if (formError != null)
+                            "Annunci non caricati: consenso non disponibile (${formError.message})."
+                        else "Annunci non disponibili: completa la scelta privacy."
+                    }
                 }
             },
-            { _ ->
-                // In caso di errore di rete UMP può comunque consentire l'uso
-                // di una scelta valida già memorizzata nella sessione precedente.
+            { requestError ->
+                // UMP conserva le scelte precedenti; se non è possibile richiedere annunci,
+                // mostriamo il motivo invece di lasciare uno spazio vuoto.
                 if (consentInformation.canRequestAds()) startAdsSdk()
+                else adStatusView?.text = "Annunci non caricati: ${requestError.message}"
             }
         )
     }
 
     private fun startAdsSdk() {
-        if (adsStartRequested || isFinishing || isDestroyed) return
+        if (adsDisabledBySecret || adsStartRequested || isFinishing || isDestroyed) return
         adsStartRequested = true
+        adStatusView?.text = "Annunci pubblicitari: inizializzazione Google…"
         MobileAds.initialize(applicationContext) {
             runOnUiThread {
                 adsInitialized = true
@@ -293,21 +357,39 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private fun loadAdaptiveBanner() {
-        if (!adsInitialized || isFinishing || isDestroyed || bannerAdView != null) return
+        if (adsDisabledBySecret || !adsInitialized || isFinishing || isDestroyed || bannerAdView != null) return
+        adContainer.visibility = View.VISIBLE
         adContainer.post {
-            if (isFinishing || isDestroyed || bannerAdView != null) return@post
+            if (isFinishing || isDestroyed || bannerAdView != null || adsDisabledBySecret) return@post
             val density = resources.displayMetrics.density
             val widthDp = (adContainer.width / density).toInt().coerceAtLeast(1)
             val adView = AdView(this)
             adView.adUnitId = "ca-app-pub-4373939767836308/7109289971"
             adView.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp))
+            adView.adListener = object : AdListener() {
+                override fun onAdLoaded() {
+                    adStatusView?.let { adContainer.removeView(it) }
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    bannerAdView = null
+                    adContainer.removeView(adView)
+                    adView.destroy()
+                    adStatusView?.text = "Annunci non disponibili (${error.code}): ${error.message}"
+                    adStatusView?.let {
+                        if (it.parent == null) adContainer.addView(it, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                    }
+                }
+            }
             bannerAdView = adView
             adContainer.removeAllViews()
+            adStatusView?.text = "Annunci pubblicitari: richiesta inviata a Google…"
             adContainer.addView(adView, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
             ))
+            adContainer.addView(adStatusView, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             adView.loadAd(AdRequest.Builder().build())
         }
     }

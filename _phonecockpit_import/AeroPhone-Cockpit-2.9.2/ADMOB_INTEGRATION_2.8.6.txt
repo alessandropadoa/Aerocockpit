@@ -1,0 +1,15 @@
+AEROPHONE COCKPIT — INTEGRAZIONE ADMOB (sorgente 2.9.2)
+
+AdMob App ID: ca-app-pub-4373939767836308~3730804824
+Banner unit ID: ca-app-pub-4373939767836308/7109289971
+SDK: Google Mobile Ads 23.6.0; UMP 3.2.0.
+
+- UMP aggiorna il consenso a ogni avvio e richiede gli annunci solo quando canRequestAds() lo consente.
+- Banner adattivo ancorato in basso, in uno slot dedicato.
+- Quattro tocchi rapidi sul logo nella schermata HOME entro 2,5 secondi alternano annunci attivi/disattivi.
+- Il primo avvio della 2.9.2 resetta una sola volta il vecchio flag di test per riattivare gli annunci dopo l'aggiornamento.
+- La scelta successiva viene salvata sul dispositivo e resta valida ai riavvii.
+- Il caricamento e gli errori (incluso no-fill) sono mostrati nell'area banner.
+- Opzioni privacy UMP è indipendente dal comando rapido.
+
+Verificare in AdMob che l'app e l'unità banner siano attive e che i messaggi di consenso siano pubblicati per le regioni applicabili. Non cliccare sugli annunci live per testarli.
